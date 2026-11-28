@@ -1,4 +1,4 @@
-package com.p03.inventory.adjustment;
+package com.p03.inventory.stockadjustment;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +12,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
@@ -27,13 +28,13 @@ public class StockAdjustment {
     private Long id;
 
     @Generated
-    @Column(name = "adjustment_code", insertable = false, updatable = false, nullable = false)
+    @Column(name = "adjustment_code", nullable = false, length = 30, insertable = false, updatable = false)
     private String code;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "adjustment_type", nullable = false, columnDefinition = "stock_adjustment_type")
-    private StockAdjustmentType type;
+    private StockAdjustmentType adjustmentType;
 
     @Column(name = "created_by", nullable = false, updatable = false)
     private Long createdBy;
@@ -53,10 +54,10 @@ public class StockAdjustment {
     private String cancelReason;
 
     @Generated
-    @Column(name = "created_at", insertable = false, updatable = false, nullable = false)
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
 
-    @Generated
+    @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Column(name = "confirmed_at", insertable = false, updatable = false)
     private Instant confirmedAt;
 }

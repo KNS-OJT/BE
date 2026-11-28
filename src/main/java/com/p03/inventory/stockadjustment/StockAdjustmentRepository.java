@@ -1,4 +1,4 @@
-package com.p03.inventory.adjustment;
+package com.p03.inventory.stockadjustment;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;

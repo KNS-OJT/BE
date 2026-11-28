@@ -1,4 +1,4 @@
-package com.p03.inventory.adjustment;
+package com.p03.inventory.stockadjustment;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -30,6 +30,7 @@ public class StockAdjustmentItem {
     @Column(name = "counted_quantity", nullable = false, precision = 14, scale = 3)
     private BigDecimal countedQuantity;
 
+    // Trigger takes this snapshot while holding the stock balance lock at confirmation.
     @Column(name = "system_quantity", precision = 14, scale = 3, insertable = false, updatable = false)
     private BigDecimal systemQuantity;
 

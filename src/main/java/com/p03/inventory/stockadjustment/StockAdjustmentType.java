@@ -1,4 +1,4 @@
-package com.p03.inventory.adjustment;
+package com.p03.inventory.stockadjustment;
 
 public enum StockAdjustmentType {
     OPENING, STOCKTAKE, CORRECTION

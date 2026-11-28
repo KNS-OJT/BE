@@ -1,13 +1,16 @@
-package com.p03.inventory.adjustment;
+package com.p03.inventory.stockadjustment;
 
-import com.p03.inventory.adjustment.dto.*;
 import com.p03.inventory.common.error.ApiException;
 import com.p03.inventory.common.paging.PageResponse;
 import com.p03.inventory.common.security.CurrentUser;
 import com.p03.inventory.common.security.Role;
 import com.p03.inventory.product.ProductRepository;
+import com.p03.inventory.stockadjustment.dto.StockAdjustmentCancelRequest;
+import com.p03.inventory.stockadjustment.dto.StockAdjustmentCreateRequest;
+import com.p03.inventory.stockadjustment.dto.StockAdjustmentLineRequest;
+import com.p03.inventory.stockadjustment.dto.StockAdjustmentResponse;
+import com.p03.inventory.stockadjustment.dto.StockAdjustmentUpdateRequest;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -22,14 +25,14 @@ public class StockAdjustmentService {
     private final StockAdjustmentRepository adjustments;
     private final StockAdjustmentItemRepository lines;
     private final ProductRepository products;
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final EntityManager entityManager;
 
     public StockAdjustmentService(StockAdjustmentRepository adjustments, StockAdjustmentItemRepository lines,
-                                  ProductRepository products) {
+                                  ProductRepository products, EntityManager entityManager) {
         this.adjustments = adjustments;
         this.lines = lines;
         this.products = products;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -51,7 +54,7 @@ public class StockAdjustmentService {
         requireWarehouse();
         validateLines(request.items());
         StockAdjustment adjustment = new StockAdjustment();
-        adjustment.setType(request.type());
+        adjustment.setAdjustmentType(request.adjustmentType());
         adjustment.setCreatedBy(CurrentUser.id());
         adjustment.setReason(request.reason().trim());
         adjustments.saveAndFlush(adjustment);
@@ -62,10 +65,9 @@ public class StockAdjustmentService {
     @Transactional
     public StockAdjustmentResponse update(Long id, StockAdjustmentUpdateRequest request) {
         requireWarehouse();
-        StockAdjustment adjustment = adjustments.findByIdForUpdate(id).orElseThrow(ApiException::notFound);
-        requireDraft(adjustment);
-        requireCreator(adjustment);
+        StockAdjustment adjustment = lockedDraft(id);
         validateLines(request.items());
+        adjustment.setAdjustmentType(request.adjustmentType());
         adjustment.setReason(request.reason().trim());
         adjustments.saveAndFlush(adjustment);
         replaceLines(id, request.items());
@@ -73,43 +75,53 @@ public class StockAdjustmentService {
     }
 
     @Transactional
-    public StockAdjustmentResponse approve(Long id) {
+    public StockAdjustmentResponse confirm(Long id) {
         requireManager();
-        StockAdjustment adjustment = adjustments.findByIdForUpdate(id).orElseThrow(ApiException::notFound);
-        requireDraft(adjustment);
-        if (CurrentUser.id().equals(adjustment.getCreatedBy())) {
+        StockAdjustment adjustment = lockedDraft(id);
+        if (adjustment.getCreatedBy().equals(CurrentUser.id())) {
             throw ApiException.sodViolation("SA", id);
         }
-        List<StockAdjustmentItem> adjustmentItems = lines.findByStockAdjustmentIdOrderByIdAsc(id);
-        if (adjustmentItems.isEmpty()) throw ApiException.validation("Phiếu điều chỉnh phải có ít nhất một sản phẩm");
+        List<StockAdjustmentItem> items = lines.findByStockAdjustmentIdOrderByIdAsc(id);
+        if (items.isEmpty()) throw ApiException.validation("Phiếu điều chỉnh phải có ít nhất một dòng hàng");
+
         adjustment.setConfirmedBy(CurrentUser.id());
         adjustment.setStatus(StockAdjustmentStatus.CONFIRMED);
+        // Posting, OPENING eligibility and stock locks belong to the existing DB trigger.
+        // Any trigger failure rolls back the entire confirmation, including all its lines.
         adjustments.saveAndFlush(adjustment);
-        adjustmentItems.forEach(entityManager::refresh);
-        return response(adjustment);
+        // The trigger updates other rows, which Hibernate's persistence context cannot see.
+        items.forEach(entityManager::refresh);
+        return StockAdjustmentResponse.from(adjustment, items);
     }
 
     @Transactional
-    public StockAdjustmentResponse cancel(Long id, StockAdjustmentDecisionRequest request) {
+    public StockAdjustmentResponse cancel(Long id, StockAdjustmentCancelRequest request) {
         requireWarehouse();
-        StockAdjustment adjustment = adjustments.findByIdForUpdate(id).orElseThrow(ApiException::notFound);
-        requireDraft(adjustment);
-        requireCreator(adjustment);
+        StockAdjustment adjustment = lockedDraft(id);
         adjustment.setCancelReason(request.reason().trim());
         adjustment.setStatus(StockAdjustmentStatus.CANCELED);
         adjustments.saveAndFlush(adjustment);
         return response(adjustment);
     }
 
+    private StockAdjustment lockedDraft(Long id) {
+        StockAdjustment adjustment = adjustments.findByIdForUpdate(id).orElseThrow(ApiException::notFound);
+        if (adjustment.getStatus() != StockAdjustmentStatus.DRAFT) {
+            throw ApiException.invalidStateAudited("Chỉ phiếu điều chỉnh DRAFT mới được sửa hoặc xử lý", "SA", id);
+        }
+        return adjustment;
+    }
+
     private void validateLines(List<StockAdjustmentLineRequest> requested) {
-        Set<Long> seen = new HashSet<>();
-        for (StockAdjustmentLineRequest request : requested) {
-            if (!seen.add(request.productId())) {
+        Set<Long> productIds = new HashSet<>();
+        for (StockAdjustmentLineRequest line : requested) {
+            if (!productIds.add(line.productId())) {
                 throw ApiException.validation("Sản phẩm bị lặp trong phiếu điều chỉnh");
             }
-            if (!products.existsById(request.productId())) {
-                throw ApiException.validation("Sản phẩm không tồn tại");
-            }
+        }
+        // Stocktaking may include inactive products that still have stock to reconcile.
+        if (products.findAllById(productIds).size() != productIds.size()) {
+            throw ApiException.validation("Sản phẩm trong phiếu điều chỉnh không tồn tại");
         }
     }
 
@@ -117,12 +129,12 @@ public class StockAdjustmentService {
         lines.deleteAll(lines.findByStockAdjustmentIdOrderByIdAsc(adjustmentId));
         lines.flush();
         for (StockAdjustmentLineRequest request : requested) {
-            StockAdjustmentItem item = new StockAdjustmentItem();
-            item.setStockAdjustmentId(adjustmentId);
-            item.setProductId(request.productId());
-            item.setCountedQuantity(request.countedQuantity());
-            item.setNote(request.note() == null || request.note().isBlank() ? null : request.note().trim());
-            lines.save(item);
+            StockAdjustmentItem line = new StockAdjustmentItem();
+            line.setStockAdjustmentId(adjustmentId);
+            line.setProductId(request.productId());
+            line.setCountedQuantity(request.countedQuantity());
+            line.setNote(request.note() == null || request.note().isBlank() ? null : request.note().trim());
+            lines.save(line);
         }
         lines.flush();
     }
@@ -130,19 +142,6 @@ public class StockAdjustmentService {
     private StockAdjustmentResponse response(StockAdjustment adjustment) {
         return StockAdjustmentResponse.from(adjustment,
                 lines.findByStockAdjustmentIdOrderByIdAsc(adjustment.getId()));
-    }
-
-    private static void requireDraft(StockAdjustment adjustment) {
-        if (adjustment.getStatus() != StockAdjustmentStatus.DRAFT) {
-            throw ApiException.invalidStateAudited("Chỉ phiếu điều chỉnh DRAFT mới được sửa hoặc xử lý", "SA",
-                    adjustment.getId());
-        }
-    }
-
-    private static void requireCreator(StockAdjustment adjustment) {
-        if (!CurrentUser.id().equals(adjustment.getCreatedBy())) {
-            throw ApiException.notOwner("SA", adjustment.getId());
-        }
     }
 
     private static void requireReader() {
