@@ -16,6 +16,6 @@ services:
       DB_SSLMODE: ${DB_SSLMODE:-verify-full}
       DB_CHANNEL_BINDING: ${DB_CHANNEL_BINDING:-require}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:5173,https://p03-inventory-fe.vercel.app}
     ports:
       - "127.0.0.1:8080:8080"

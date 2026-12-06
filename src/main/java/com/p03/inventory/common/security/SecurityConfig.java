@@ -83,14 +83,22 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${app.cors.allowed-origins}") List<String> allowedOrigins) {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(allowedOrigins.stream().map(String::trim).filter(o -> !o.isEmpty()).toList());
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        config.setExposedHeaders(List.of("Retry-After"));
-        config.setAllowCredentials(false);
-        config.setMaxAge(Duration.ofSeconds(3600));
-        source.registerCorsConfiguration("/api/**", config);
+        List<String> origins = allowedOrigins.stream()
+                .map(String::trim)
+                .map(o -> o.replaceAll("/+$", ""))
+                .filter(o -> !o.isEmpty())
+                .distinct()
+                .toList();
+        if (!origins.isEmpty()) {
+            CorsConfiguration config = new CorsConfiguration();
+            config.setAllowedOrigins(origins);
+            config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+            config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id"));
+            config.setExposedHeaders(List.of("X-Request-Id", "Retry-After"));
+            config.setAllowCredentials(false);
+            config.setMaxAge(Duration.ofSeconds(3600));
+            source.registerCorsConfiguration("/api/**", config);
+        }
         return source;
     }
 }

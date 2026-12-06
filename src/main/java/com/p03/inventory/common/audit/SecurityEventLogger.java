@@ -1,4 +1,4 @@
- package com.p03.inventory.common.audit;
+package com.p03.inventory.common.audit;
 
 import com.p03.inventory.common.error.ApiException;
 import com.p03.inventory.common.security.CurrentUser;
@@ -14,20 +14,28 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Ghi sự kiện bảo mật vào audit_logs qua hàm {@code fn_log_security_event} (TX-07, IA-IN05, SEC-TC-302).
+ * Ghi sự kiện bảo mật vào audit_logs qua hàm {@code fn_log_security_event}
+ * (TX-07, IA-IN05, SEC-TC-302).
  * <p>
- * Chạy trong TRANSACTION RIÊNG (REQUIRES_NEW, connection riêng) nên vẫn được commit khi giao dịch nghiệp vụ
- * bị rollback. Lỗi khi ghi log chỉ ghi ra app log, không bao giờ làm hỏng response.
+ * Chạy trong TRANSACTION RIÊNG (REQUIRES_NEW, connection riêng) nên vẫn được
+ * commit khi giao dịch nghiệp vụ
+ * bị rollback. Lỗi khi ghi log chỉ ghi ra app log, không bao giờ làm hỏng
+ * response.
  * <p>
- * Các module KHÔNG cần gọi class này cho ACCESS_DENIED: chỉ cần ném {@code ApiException.notOwner / sodViolation /
- * forbiddenRole}; GlobalExceptionHandler tự ghi. Gọi trực tiếp chỉ dùng cho sự kiện đăng nhập.
+ * Các module KHÔNG cần gọi class này cho ACCESS_DENIED: chỉ cần ném
+ * {@code ApiException.notOwner / sodViolation /
+ * forbiddenRole}; GlobalExceptionHandler tự ghi. Gọi trực tiếp chỉ dùng cho sự
+ * kiện đăng nhập.
  */
 @Component
 public class SecurityEventLogger {
 
     private static final Logger log = LoggerFactory.getLogger("security.audit");
 
-    /** fn_log_security_event(p_action, p_result, p_actor_id, p_entity_type, p_entity_id, p_reason, p_details) */
+    /**
+     * fn_log_security_event(p_action, p_result, p_actor_id, p_entity_type,
+     * p_entity_id, p_reason, p_details)
+     */
     private static final String SQL = """
             SELECT fn_log_security_event(CAST(?1 AS varchar), CAST(?2 AS varchar), CAST(?3 AS bigint),
                                          CAST(?4 AS varchar), CAST(?5 AS bigint), CAST(?6 AS text), CAST(?7 AS jsonb))
@@ -52,7 +60,10 @@ public class SecurityEventLogger {
         persist("LOGIN_SUCCESS", "SUCCESS", userId, "users", userId, null, null);
     }
 
-    /** userId null khi username không tồn tại (không lộ username đã thử ra ngoài, chỉ ghi vào audit). */
+    /**
+     * userId null khi username không tồn tại (không lộ username đã thử ra ngoài,
+     * chỉ ghi vào audit).
+     */
     public void loginFailed(Long userIdOrNull, String reason) {
         persist("LOGIN_FAILED", "FAILED", userIdOrNull, "users", userIdOrNull, reason, null);
     }
@@ -62,10 +73,11 @@ public class SecurityEventLogger {
     }
 
     private void persist(String action, String result, Long actorId, String entityType, Long entityId,
-                         String reason, String target) {
+            String reason, String target) {
         try {
             String details = buildDetails(target);
-            // Khai báo kiểu cho từng tham số để Hibernate bind được giá trị null (actor/entity có thể rỗng)
+            // Khai báo kiểu cho từng tham số để Hibernate bind được giá trị null
+            // (actor/entity có thể rỗng)
             requiresNew.executeWithoutResult(status -> em.createNativeQuery(SQL)
                     .unwrap(NativeQuery.class)
                     .setParameter(1, action, String.class)
@@ -77,13 +89,17 @@ public class SecurityEventLogger {
                     .setParameter(7, details, String.class)
                     .getSingleResult());
         } catch (RuntimeException e) {
-            // Không được làm hỏng response; vẫn để lại dấu vết trong app log cho IA đối chiếu
+            // Không được làm hỏng response; vẫn để lại dấu vết trong app log cho IA đối
+            // chiếu
             log.error("Không ghi được audit {} {} actor={} entity={}#{} reason={}: {}",
                     action, result, actorId, entityType, entityId, reason, e.getMessage());
         }
     }
 
-    /** changed_data dạng JSON: target (method + path) và request_id để nối với app log. */
+    /**
+     * changed_data dạng JSON: target (method + path) và request_id để nối với app
+     * log.
+     */
     private static String buildDetails(String target) {
         StringBuilder sb = new StringBuilder("{");
         sb.append("\"request_id\":").append(jsonString(RequestContext.requestId()));
