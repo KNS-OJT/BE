@@ -5,14 +5,14 @@
 ## Required server configuration
 
 1. Use a supported Linux server with Docker Engine and the Docker Compose plugin. Point a DNS name at the server and configure the reverse proxy/load balancer to terminate HTTPS and proxy to `http://127.0.0.1:8080`. Forward the standard `X-Forwarded-*` headers only from that trusted proxy.
-2. Provide the exact frontend origin(s), including scheme and port where applicable, for `CORS_ALLOWED_ORIGINS` (comma-separated, no wildcard). If frontend and API are same-origin through the proxy, use that origin.
+2. Provide the exact frontend origin(s), including scheme and port where applicable, for `APP_CORS_ALLOWED_ORIGINS` (comma-separated, no wildcard). If frontend and API are same-origin through the proxy, use that origin.
 3. Use Neon’s **direct** hostname (not `-pooler`), the existing `p03_app` database user, and the Neon database name. The app role password, production JWT signing secret (at least 32 random bytes), and Neon root CA PEM must be files readable by the Docker daemon on the server. Keep secret files outside the repository and do not put secret values in shell history or the Compose environment file. Compose file-backed secrets are read-only bind mounts: the container runs as UID/GID `10001`, so make the secret files owned by `root:10001` with mode `0440` and the secret directory searchable by group `10001` (for example `root:10001`, mode `0750`). The deployment account must be able to traverse the secret directory when Compose validates the source files. Keep `/etc/p03/deploy.env` readable only to the deployment administrator.
 4. Create `/etc/p03/deploy.env` with non-secret settings and paths only:
 
    ```dotenv
    DB_HOST=<Neon direct hostname>
    DB_NAME=<Neon database name>
-   CORS_ALLOWED_ORIGINS=https://<frontend-domain>
+   APP_CORS_ALLOWED_ORIGINS=https://<frontend-domain>
    DB_PASSWORD_FILE=/etc/p03/secrets/db_password
    JWT_SECRET_FILE=/etc/p03/secrets/jwt_secret
    NEON_ROOT_CERT_FILE=/etc/p03/secrets/neon-root.crt
