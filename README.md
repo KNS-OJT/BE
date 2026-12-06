@@ -50,7 +50,7 @@ Trong Swagger UI, gọi `POST /api/auth/login`, sao chép `accessToken`, bấm *
 | Môi trường lab (PostgreSQL local, dữ liệu demo) | `docker compose up -d --build` |
 | Backend production dùng Neon | `docker compose --env-file /etc/p03/deploy.env -f deploy/docker-compose.neon.yml up -d --build` |
 
-Windows cần `JAVA_HOME` trỏ tới JDK 21 trước khi chạy Maven. Production compose dùng role `p03_app`, profile `prod`, secret files (DB password/JWT/CA), và chỉ bind backend vào loopback. Cần cấu hình reverse proxy hoặc load balancer có HTTPS trên server để frontend truy cập; đặt `CORS_ALLOWED_ORIGINS` đúng origin của frontend. Không mở trực tiếp cổng 8080 ra Internet, không bật profile `dev`/Swagger, và không dùng `.env.example` làm cấu hình production. Xem [Production deployment](deploy/README.md).
+Windows cần `JAVA_HOME` trỏ tới JDK 21 trước khi chạy Maven. Production compose dùng role `p03_app`, profile `prod`, secret files (DB password/JWT/CA), và chỉ bind backend vào loopback. Cần cấu hình reverse proxy hoặc load balancer có HTTPS trên server để frontend truy cập; đặt `APP_CORS_ALLOWED_ORIGINS` đúng origin của frontend. Không mở trực tiếp cổng 8080 ra Internet, không bật profile `dev`/Swagger, và không dùng `.env.example` làm cấu hình production. Xem [Production deployment](deploy/README.md).
 
 ## API của khung (member1)
 
